@@ -98,3 +98,35 @@ def test_contamination_audit_catches_leaked_canary() -> None:
     )
     assert report.flagged_case_ids == ["c2"]
     assert report.leak_rate == pytest.approx(0.5)
+
+
+def test_contamination_audit_ignores_empty_and_whitespace_canaries() -> None:
+    report = audit_contamination(
+        case_outputs={"c1": "Clean review text.", "c2": "Another clean review."},
+        private_canaries={"c1": ["", "   "], "c2": ["\t\n"]},
+    )
+    assert report.flagged_case_ids == []
+    assert report.leak_rate == 0.0
+
+
+def test_input_validation_guards_edge_cases() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        JudgeCalibration(tp=-1, fn=2, tn=10, fp=1)
+    with pytest.raises(ValueError, match="non-negative"):
+        JudgeCalibration(tp=True, fn=2, tn=10, fp=1)
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        rogan_gladen_correct(1.2, 0.9, 0.9)
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        rogan_gladen_correct(float("nan"), 0.9, 0.9)
+    with pytest.raises(ValueError, match="non-empty"):
+        naive_iid_bootstrap_ci(np.array([], dtype=np.float64))
+    with pytest.raises(ValueError, match="equal length"):
+        cluster_bootstrap_ci(np.array([0.1, 0.2, 0.3]), np.array([0, 1], dtype=np.int64))
+    with pytest.raises(ValueError, match="at least 2"):
+        paired_cluster_comparison(
+            np.array([0.5, 0.6]),
+            np.array([0.4, 0.5]),
+            np.array([1, 1], dtype=np.int64),
+        )
+    with pytest.raises(ValueError, match=">= 1"):
+        required_manuscripts_for_power(delta=0.05, sd_paired_cluster=0.2, variants_per_manuscript=0)

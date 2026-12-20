@@ -35,6 +35,11 @@ class JudgeCalibration:
     tn: int
     fp: int
 
+    def __post_init__(self) -> None:
+        for name, val in (("tp", self.tp), ("fn", self.fn), ("tn", self.tn), ("fp", self.fp)):
+            if isinstance(val, bool) or val < 0:
+                raise ValueError(f"JudgeCalibration.{name} must be a non-negative integer")
+
     @property
     def sensitivity(self) -> float:
         denom = self.tp + self.fn
@@ -81,6 +86,13 @@ class ContaminationReport:
 
 def rogan_gladen_correct(raw_rate: float, sensitivity: float, specificity: float) -> float:
     """Bias-correct an imperfect judge's positive rate via Rogan-Gladen (1978)."""
+    for name, val in (
+        ("raw_rate", raw_rate),
+        ("sensitivity", sensitivity),
+        ("specificity", specificity),
+    ):
+        if not (0.0 <= val <= 1.0):
+            raise ValueError(f"{name} must lie in [0, 1], got {val!r}")
     denom = sensitivity + specificity - 1.0
     if denom <= 1e-6:
         raise ValueError(
@@ -98,6 +110,12 @@ def naive_iid_bootstrap_ci(
 ) -> ConfidenceInterval:
     """Observation-level i.i.d. percentile bootstrap (undercovers under clustering)."""
     arr = np.asarray(values, dtype=np.float64)
+    if arr.ndim != 1 or len(arr) == 0:
+        raise ValueError("values must be a non-empty 1D array")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("values must be finite")
+    if n_boot < 1 or not (0.0 < alpha < 1.0):
+        raise ValueError("requires n_boot >= 1 and alpha in (0, 1)")
     rng = np.random.default_rng(seed)
     n = len(arr)
     idx = rng.integers(0, n, size=(n_boot, n))
@@ -116,6 +134,12 @@ def cluster_bootstrap_ci(
     """Manuscript-level cluster bootstrap preserving intra-manuscript correlation."""
     arr = np.asarray(values, dtype=np.float64)
     clusters = np.asarray(cluster_ids, dtype=np.int64)
+    if arr.ndim != 1 or clusters.ndim != 1 or len(arr) != len(clusters):
+        raise ValueError("values and cluster_ids must be 1D arrays of equal length")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("values must be finite")
+    if n_boot < 1 or not (0.0 < alpha < 1.0):
+        raise ValueError("requires n_boot >= 1 and alpha in (0, 1)")
     unique_clusters = np.unique(clusters)
     n_clusters = len(unique_clusters)
     if n_clusters < 2:
@@ -149,6 +173,12 @@ def calibrated_judge_score(
     """
     arr = np.asarray(judge_decisions, dtype=np.float64)
     clusters = np.asarray(cluster_ids, dtype=np.int64)
+    if arr.ndim != 1 or clusters.ndim != 1 or len(arr) != len(clusters):
+        raise ValueError("judge_decisions and cluster_ids must be 1D arrays of equal length")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("judge_decisions must be finite")
+    if n_boot < 1 or not (0.0 < alpha < 1.0):
+        raise ValueError("requires n_boot >= 1 and alpha in (0, 1)")
     unique_clusters = np.unique(clusters)
     n_clusters = len(unique_clusters)
     if n_clusters < 2:
@@ -205,9 +235,15 @@ def paired_cluster_comparison(
     clusters = np.asarray(cluster_ids, dtype=np.int64)
     if not (len(a) == len(b) == len(clusters)):
         raise ValueError("scores_a, scores_b, and cluster_ids must have equal length")
+    if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
+        raise ValueError("scores_a and scores_b must be finite")
+    if n_boot < 1 or n_perm < 1 or not (0.0 < alpha < 1.0):
+        raise ValueError("requires n_boot >= 1, n_perm >= 1, and alpha in (0, 1)")
 
     unique_clusters = np.unique(clusters)
     n_clusters = len(unique_clusters)
+    if n_clusters < 2:
+        raise ValueError("paired cluster comparison requires at least 2 independent clusters")
     diff_per_cluster = np.empty(n_clusters, dtype=np.float64)
     a_per_cluster = np.empty(n_clusters, dtype=np.float64)
     b_per_cluster = np.empty(n_clusters, dtype=np.float64)
@@ -275,14 +311,16 @@ def required_manuscripts_for_power(
     """
     if delta <= 0.0 or sd_paired_cluster <= 0.0:
         raise ValueError("delta and sd_paired_cluster must be positive")
+    if isinstance(variants_per_manuscript, bool) or variants_per_manuscript < 1:
+        raise ValueError("variants_per_manuscript must be an integer >= 1")
     if not (0.0 <= icc <= 1.0):
         raise ValueError("icc must lie in [0, 1]")
     # Standard normal quantiles for two-sided alpha=0.05 and power=0.80/0.90.
     z_alpha = _inv_norm_approx(1.0 - alpha / 2.0)
     z_beta = _inv_norm_approx(power)
-    deff = 1.0 + max(0, variants_per_manuscript - 1) * icc
+    deff = 1.0 + (variants_per_manuscript - 1) * icc
     n_obs = ((z_alpha + z_beta) * sd_paired_cluster / delta) ** 2 * deff
-    return max(2, math.ceil(n_obs / max(1, variants_per_manuscript)))
+    return max(2, math.ceil(n_obs / variants_per_manuscript))
 
 
 def _inv_norm_approx(p: float) -> float:
@@ -314,8 +352,8 @@ def audit_contamination(
     flagged: list[str] = []
     for cid, text in case_outputs.items():
         lowered = text.lower()
-        canaries = private_canaries.get(cid, [])
-        if any(token.lower() in lowered for token in canaries):
+        canaries = [t.strip().lower() for t in private_canaries.get(cid, []) if t.strip()]
+        if any(token in lowered for token in canaries):
             flagged.append(cid)
     n = len(case_outputs)
     return ContaminationReport(

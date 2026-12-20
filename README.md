@@ -4,6 +4,14 @@
 
 Cluster-aware, judge-error-propagating statistical evaluation primitives for biomedical peer-review benchmarks where each manuscript appears in multiple controlled variants (original, prestige-swapped, language-edited, or defect-seeded).
 
+## Quickstart
+
+```bash
+uv sync --dev
+uv run pytest -v
+uv run python scripts/run_ringtest_audit.py
+```
+
 ## What this tests
 
 1. **Clustered variance collapse (`cluster_bootstrap_ci` vs `naive_iid_bootstrap_ci`):** When each manuscript appears in multiple variants, observation-level i.i.d. resampling understates variance and inflates false-positive rankings.
