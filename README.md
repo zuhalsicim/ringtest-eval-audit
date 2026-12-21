@@ -1,3 +1,5 @@
+> **Archived note:** Active development moved into [invaria v1.1.0](https://github.com/zuhalsicim/invaria) (`stats.judge_cluster_audit` and `invaria.adapters.astera`).
+
 # ringtest-eval-audit
 
 [![CI](https://github.com/zuhalsicim/ringtest-eval-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/ringtest-eval-audit/actions/workflows/ci.yml)
